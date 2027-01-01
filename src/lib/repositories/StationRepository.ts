@@ -66,7 +66,9 @@ function isStationDataPayload(value: unknown): value is StationDataPayload {
   return (
     (payload.source === "live" || payload.source === "static") &&
     Array.isArray(payload.stations) &&
-    payload.stations.every(isStationRecord)
+    payload.stations.every(isStationRecord) &&
+    typeof payload.count === "number" &&
+    payload.count === payload.stations.length
   );
 }
 

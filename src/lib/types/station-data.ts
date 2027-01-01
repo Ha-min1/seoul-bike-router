@@ -12,4 +12,5 @@ export interface StationRecord {
 export interface StationDataPayload {
   stations: StationRecord[];
   source: StationDataSource;
+  count: number;
 }

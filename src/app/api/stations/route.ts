@@ -47,7 +47,9 @@ function parseStation(value: unknown): StationRecord | null {
 
   if (
     typeof row.stationId !== "string" ||
+    row.stationId.trim() === "" ||
     typeof row.stationName !== "string" ||
+    row.stationName.trim() === "" ||
     lat === null ||
     lng === null ||
     lat < -90 ||
@@ -82,11 +84,32 @@ async function fetchBikeList(
   }
 
   const payload: unknown = await response.json();
-  if (!isRecord(payload) || !isRecord(payload.rentBikeStatus)) {
+  if (!isRecord(payload)) {
+    throw new Error("Seoul Open API returned an invalid bikeList response.");
+  }
+
+  if (!isRecord(payload.rentBikeStatus)) {
+    if (
+      start > 1 &&
+      isRecord(payload.RESULT) &&
+      payload.RESULT.CODE === "INFO-200"
+    ) {
+      return { totalCount: 0, stations: [] };
+    }
     throw new Error("Seoul Open API returned an invalid bikeList response.");
   }
 
   const bikeList = payload.rentBikeStatus as SeoulBikeList;
+  if (
+    start > 1 &&
+    isRecord(bikeList.RESULT) &&
+    bikeList.RESULT.CODE === "INFO-200"
+  ) {
+    return {
+      totalCount: toNumber(bikeList.list_total_count) ?? 0,
+      stations: [],
+    };
+  }
   if (
     !isRecord(bikeList.RESULT) ||
     bikeList.RESULT.CODE !== "INFO-000" ||
@@ -115,31 +138,47 @@ async function fetchBikeList(
 }
 
 function getStaticPayload(): StationDataPayload {
-  return { stations: stationData, source: "static" };
+  return {
+    stations: stationData,
+    source: "static",
+    count: stationData.length,
+  };
 }
 
 async function getLivePayload(apiKey: string): Promise<StationDataPayload> {
-  const firstPage = await fetchBikeList(apiKey, 1, 1000);
-  const ranges: Array<{ start: number; end: number }> = [];
-  for (let start = 1001; start <= firstPage.totalCount; start += 1000) {
-    ranges.push({
+  const firstRanges = [
+    { start: 1, end: 1000 },
+    { start: 1001, end: 2000 },
+    { start: 2001, end: 3000 },
+  ];
+  const firstPages = await Promise.all(
+    firstRanges.map(({ start, end }) => fetchBikeList(apiKey, start, end)),
+  );
+  const totalCount = Math.max(...firstPages.map((page) => page.totalCount));
+  const remainingRanges: Array<{ start: number; end: number }> = [];
+  for (let start = 3001; start <= totalCount; start += 1000) {
+    remainingRanges.push({
       start,
-      end: Math.min(start + 999, firstPage.totalCount),
+      end: Math.min(start + 999, totalCount),
     });
   }
 
   const remainingPages = await Promise.all(
-    ranges.map(({ start, end }) => fetchBikeList(apiKey, start, end)),
+    remainingRanges.map(({ start, end }) => fetchBikeList(apiKey, start, end)),
   );
-  const stations = [
-    ...firstPage.stations,
+  const uniqueStations = new Map<string, StationRecord>();
+  for (const station of [
+    ...firstPages.flatMap((page) => page.stations),
     ...remainingPages.flatMap((page) => page.stations),
-  ];
+  ]) {
+    uniqueStations.set(station.id, station);
+  }
+  const stations = [...uniqueStations.values()];
   if (stations.length === 0) {
     throw new Error("Seoul Open API returned no station records.");
   }
 
-  return { stations, source: "live" };
+  return { stations, source: "live", count: stations.length };
 }
 
 export async function GET(): Promise<Response> {
