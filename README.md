@@ -2,6 +2,9 @@
 <!-- APP_UPDATES_START -->
 ## 업데이트
 
+### v1.0.4
+- 대여소 실시간 조회를 Supabase가 아닌 `/api/stations` 서울 열린데이터광장 API로 복구하고, API 장애 시 정적 데이터 폴백을 유지합니다.
+
 ### v1.0.3
 - Supabase 로그인(Google/Kakao) 시 개인정보 수집·이용 동의 모달 및 동의 일시(`bike_user_consents`) DB 저장 기능을 추가합니다.
 

@@ -6,7 +6,6 @@ import type {
   StationDataSource,
   StationRecord,
 } from "@/lib/types/station-data";
-import { getSupabaseClient } from "@/lib/supabase/client";
 
 /** Optional inventory requirements for station lookups. */
 export interface StationFilter {
@@ -180,75 +179,7 @@ export class SeoulOpenApiStationRepository implements IStationRepository {
   }
 }
 
-/** Supabase-backed repository; the local repository is used when unconfigured. */
-export class SupabaseStationRepository implements IStationRepository {
-  private readonly client = getSupabaseClient();
-  private readonly fallback = new StaticStationRepository();
-
-  async findNearby(
-    center: Coordinates,
-    radiusMeters: number,
-    filter: StationFilter = {},
-  ): Promise<Station[]> {
-    if (!this.client) {
-      return this.fallback.findNearby(center, radiusMeters, filter);
-    }
-    return (await this.fetchStations(filter))
-      .filter((station) => station.distanceTo(center) <= radiusMeters)
-      .sort((a, b) => a.distanceTo(center) - b.distanceTo(center));
-  }
-
-  async findTopK(
-    center: Coordinates,
-    k: number,
-    filter: StationFilter = {},
-  ): Promise<Station[]> {
-    if (!this.client) {
-      return this.fallback.findTopK(center, k, filter);
-    }
-    return (await this.fetchStations(filter))
-      .sort((a, b) => a.distanceTo(center) - b.distanceTo(center))
-      .slice(0, Math.max(0, k));
-  }
-
-  private async fetchStations(filter: StationFilter): Promise<Station[]> {
-    if (!this.client) {
-      throw new Error("Supabase client is not configured.");
-    }
-
-    let query = this.client.from("stations").select(
-      "id, name, lat, lng, rack_total, available_bikes",
-    );
-    if (filter.availableForRental) {
-      query = query.gte("available_bikes", 1);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw new Error(`Supabase station lookup failed: ${error.message}`);
-    }
-
-    return (data ?? []).map(
-      (record) =>
-        new Station(
-          record.id,
-          record.name,
-          record.lat,
-          record.lng,
-          record.rack_total,
-          record.available_bikes,
-        ),
-    ).filter(
-      (station) =>
-        (filter.availableForRental !== true || station.isAvailableForRental()) &&
-        (filter.availableForReturn !== true || station.isAvailableForReturn()),
-    );
-  }
-}
-
-/** Selects Supabase when configured, otherwise the Seoul API route with static fallback. */
+/** Loads live Seoul station data through the server route with a static fallback. */
 export function createStationRepository(): IStationRepository {
-  return getSupabaseClient()
-    ? new SupabaseStationRepository()
-    : new SeoulOpenApiStationRepository();
+  return new SeoulOpenApiStationRepository();
 }
