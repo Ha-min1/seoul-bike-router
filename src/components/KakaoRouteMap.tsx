@@ -20,6 +20,7 @@ interface KakaoRouteMapProps {
     coordinates: Coordinates,
     label: string,
   ) => void;
+  onReset: () => void;
 }
 
 const appKey = process.env.NEXT_PUBLIC_KAKAO_MAP_APP_KEY;
@@ -67,11 +68,15 @@ export default function KakaoRouteMap({
   endStation,
   onLocationSelect,
   onLocationLabel,
+  onReset,
 }: KakaoRouteMapProps) {
   const [sdkState, setSdkState] = useState<SdkState>(
     appKey ? "loading" : "missing",
   );
   const [selectionMode, setSelectionMode] = useState<EndpointKind>("origin");
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeError, setPlaceError] = useState("");
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const pickModeRef = useRef<EndpointKind>("origin");
   const initialCenterRef = useRef(
     origin ?? destination ?? { lat: 37.5665, lng: 126.978 },
@@ -79,6 +84,7 @@ export default function KakaoRouteMap({
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const geocoderRef = useRef<KakaoGeocoder | null>(null);
+  const placesRef = useRef<KakaoPlaces | null>(null);
   const overlaysRef = useRef<KakaoMapOverlay[]>([]);
   const selectCallbackRef = useRef(onLocationSelect);
   const labelCallbackRef = useRef(onLocationLabel);
@@ -185,8 +191,10 @@ export default function KakaoRouteMap({
       level: 5,
     });
     const geocoder = new kakao.maps.services.Geocoder();
+    const places = new kakao.maps.services.Places();
     mapRef.current = map;
     geocoderRef.current = geocoder;
+    placesRef.current = places;
 
     const handleMapClick = (event: KakaoMapClickEvent) => {
       const coordinates = {
@@ -209,6 +217,7 @@ export default function KakaoRouteMap({
       overlaysRef.current = [];
       mapRef.current = null;
       geocoderRef.current = null;
+      placesRef.current = null;
     };
   }, [sdkState, reverseGeocode]);
 
@@ -351,42 +360,132 @@ export default function KakaoRouteMap({
     setSelectionMode(kind);
   };
 
+  const searchPlaces = () => {
+    const query = placeQuery.trim();
+    const places = placesRef.current;
+    const kakao = window.kakao;
+    if (!query) {
+      setPlaceError("검색할 장소를 입력해 주세요.");
+      return;
+    }
+    if (!places || !kakao) {
+      setPlaceError("장소 검색을 사용할 수 없습니다.");
+      return;
+    }
+
+    setPlaceError("");
+    setSearchingPlaces(true);
+    places.keywordSearch(query, (results, status) => {
+      setSearchingPlaces(false);
+      if (status !== kakao.maps.services.Status.OK || !results[0]) {
+        setPlaceError("검색 결과가 없습니다.");
+        return;
+      }
+
+      const place = results[0];
+      const coordinates = {
+        lat: Number(place.y),
+        lng: Number(place.x),
+      };
+      const kind = pickModeRef.current;
+      selectCallbackRef.current(kind, coordinates);
+      labelCallbackRef.current(kind, coordinates, place.place_name);
+      mapRef.current?.setCenter(
+        new kakao.maps.LatLng(coordinates.lat, coordinates.lng),
+      );
+
+      if (kind === "origin") {
+        pickModeRef.current = "destination";
+        setSelectionMode("destination");
+      }
+    });
+  };
+
+  const resetRoute = () => {
+    setPlaceQuery("");
+    setPlaceError("");
+    pickModeRef.current = "origin";
+    setSelectionMode("origin");
+    onReset();
+  };
+
   return (
     <div className="space-y-3">
       {sdkState === "ready" && (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-medium text-slate-500">
-            지도를 눌러 위치를 설정하세요
-          </p>
-          <div
-            className="grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-1"
-            role="group"
-            aria-label="지도 클릭 위치 선택 모드"
-          >
+        <div className="space-y-2 px-1 pt-1">
+          <div className="flex items-center gap-2">
+            <form
+              className="flex min-w-0 flex-1 items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                searchPlaces();
+              }}
+            >
+              <label className="sr-only" htmlFor="kakao-place-search">
+                Places 장소 검색
+              </label>
+              <input
+                id="kakao-place-search"
+                value={placeQuery}
+                onChange={(event) => setPlaceQuery(event.target.value)}
+                placeholder="Places 검색"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500"
+              />
+              <button
+                type="submit"
+                disabled={searchingPlaces}
+                className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {searchingPlaces ? "검색 중" : "검색"}
+              </button>
+            </form>
             <button
               type="button"
-              aria-pressed={selectionMode === "origin"}
-              onClick={() => changeSelectionMode("origin")}
-              className={`rounded-lg px-3 py-2 text-xs font-bold ${
-                selectionMode === "origin"
-                  ? "bg-brand-600 text-white shadow-sm"
-                  : "text-slate-600"
-              }`}
+              onClick={resetRoute}
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
             >
-              출발지 찍기
+              초기화
             </button>
-            <button
-              type="button"
-              aria-pressed={selectionMode === "destination"}
-              onClick={() => changeSelectionMode("destination")}
-              className={`rounded-lg px-3 py-2 text-xs font-bold ${
-                selectionMode === "destination"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "text-slate-600"
-              }`}
+          </div>
+          {placeError && (
+            <p role="alert" className="text-xs text-red-600">
+              {placeError}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-medium text-slate-500">
+              지도를 눌러 위치를 설정하세요
+            </p>
+            <div
+              className="grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-1"
+              role="group"
+              aria-label="지도 클릭 위치 선택 모드"
             >
-              도착지 찍기
-            </button>
+              <button
+                type="button"
+                aria-pressed={selectionMode === "origin"}
+                onClick={() => changeSelectionMode("origin")}
+                className={`rounded-lg px-3 py-2 text-xs font-bold ${
+                  selectionMode === "origin"
+                    ? "bg-brand-600 text-white shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                출발지 찍기
+              </button>
+              <button
+                type="button"
+                aria-pressed={selectionMode === "destination"}
+                onClick={() => changeSelectionMode("destination")}
+                className={`rounded-lg px-3 py-2 text-xs font-bold ${
+                  selectionMode === "destination"
+                    ? "bg-sky-600 text-white shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                도착지 찍기
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -426,6 +426,21 @@ export default function HomePage() {
     setCandidateKind(kind);
   };
 
+  const resetRoute = () => {
+    setOrigin(null);
+    setDestination(null);
+    setResult(null);
+    setPreviewStation(null);
+    setPreviewKind(null);
+    setManualDestination(false);
+    setManualLat("");
+    setManualLng("");
+    setCandidateKind(null);
+    setBusy(false);
+    setError("");
+    setStatus("경로가 초기화되었습니다.");
+  };
+
   const chooseCandidate = (station: Station) => {
     if (!result || !candidateKind || !origin || !destination) return;
     setResult({
@@ -618,6 +633,7 @@ export default function HomePage() {
             }
             onLocationSelect={selectMapLocation}
             onLocationLabel={updateMapLocationLabel}
+            onReset={resetRoute}
           />
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-2 py-2 text-[11px] font-medium text-slate-500">
             <span className="flex items-center gap-1.5">

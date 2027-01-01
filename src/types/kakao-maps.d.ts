@@ -38,6 +38,19 @@ interface KakaoGeocoder {
   ): void;
 }
 
+interface KakaoPlaceResult {
+  place_name: string;
+  x: string;
+  y: string;
+}
+
+interface KakaoPlaces {
+  keywordSearch(
+    keyword: string,
+    callback: (results: KakaoPlaceResult[], status: string) => void,
+  ): void;
+}
+
 interface KakaoMapSdk {
   maps: {
     load(callback: () => void): void;
@@ -76,6 +89,7 @@ interface KakaoMapSdk {
     };
     services: {
       Geocoder: new () => KakaoGeocoder;
+      Places: new () => KakaoPlaces;
       Status: { OK: string };
     };
   };
