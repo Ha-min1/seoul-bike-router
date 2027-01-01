@@ -12,7 +12,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              `(function(){try{var saved=localStorage.getItem("theme");document.documentElement.classList.add(saved==="light"?"light":"dark")}catch(e){document.documentElement.classList.add("dark")}})();`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 interface StationRow {
   id: string;
@@ -52,18 +53,34 @@ type BikeLinkClient = SupabaseClient<BikeLinkDatabase, "bike_link">;
 
 let supabaseClient: BikeLinkClient | null | undefined;
 
+export function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  );
+}
+
+export function createSupabaseBrowserClient(): SupabaseClient | null {
+  if (!isSupabaseConfigured()) return null;
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+  ) as SupabaseClient;
+}
+
 /** Return the configured bike_link Supabase client, or null when unset. */
 export function getSupabaseClient(): BikeLinkClient | null {
   if (supabaseClient !== undefined) {
     return supabaseClient;
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const publishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   supabaseClient =
-    url && anonKey
-      ? createClient<BikeLinkDatabase, "bike_link">(url, anonKey, {
+    url && publishableKey
+      ? (createBrowserClient(url, publishableKey, {
           db: { schema: "bike_link" },
-        })
+        }) as BikeLinkClient)
       : null;
   return supabaseClient;
 }

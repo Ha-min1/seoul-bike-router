@@ -1,6 +1,6 @@
 {
   "name": "seoul-bike-router",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1",
+    "@supabase/ssr": "^0.8.0",
+    "@supabase/supabase-js": "^2.95.3",
     "lucide-react": "^0.468.0",
     "next": "^16.5.3",
     "react": "^19.0.0",

@@ -429,7 +429,7 @@ export default function KakaoRouteMap({
                 value={placeQuery}
                 onChange={(event) => setPlaceQuery(event.target.value)}
                 placeholder="Places 검색"
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
               <button
                 type="submit"
@@ -442,7 +442,7 @@ export default function KakaoRouteMap({
             <button
               type="button"
               onClick={resetRoute}
-              className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               초기화
             </button>
@@ -453,11 +453,11 @@ export default function KakaoRouteMap({
             </p>
           )}
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               지도를 눌러 위치를 설정하세요
             </p>
             <div
-              className="grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-1"
+              className="grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
               role="group"
               aria-label="지도 클릭 위치 선택 모드"
             >
@@ -498,7 +498,7 @@ export default function KakaoRouteMap({
       ) : (
         <div
           role={sdkState === "error" || sdkState === "missing" ? "alert" : "status"}
-          className="flex h-[280px] items-center justify-center rounded-2xl bg-slate-100 px-5 text-center text-sm text-slate-600"
+          className="flex h-[280px] items-center justify-center rounded-2xl bg-slate-100 px-5 text-center text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300"
         >
           {loadMessage}
         </div>
