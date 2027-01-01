@@ -1,6 +1,4 @@
-create schema if not exists bike_link;
-
-create table if not exists bike_link.stations (
+create table if not exists public.stations (
   id text primary key,
   name text not null,
   lat double precision not null check (lat between -90 and 90),
@@ -11,9 +9,9 @@ create table if not exists bike_link.stations (
 );
 
 create index if not exists stations_lat_lng_idx
-  on bike_link.stations (lat, lng);
+  on public.stations (lat, lng);
 
-create table if not exists bike_link.saved_routes (
+create table if not exists public.saved_routes (
   id bigint generated always as identity primary key,
   name text not null,
   origin_lat double precision not null check (origin_lat between -90 and 90),
@@ -24,7 +22,7 @@ create table if not exists bike_link.saved_routes (
 );
 
 create index if not exists saved_routes_created_at_idx
-  on bike_link.saved_routes (created_at desc);
+  on public.saved_routes (created_at desc);
 
 create table if not exists public.bike_favorites (
   id bigint generated always as identity primary key,

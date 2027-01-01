@@ -216,7 +216,7 @@ export class SupabaseStationRepository implements IStationRepository {
       throw new Error("Supabase client is not configured.");
     }
 
-    let query = this.client.schema("bike_link").from("stations").select(
+    let query = this.client.from("stations").select(
       "id, name, lat, lng, rack_total, available_bikes",
     );
     if (filter.availableForRental) {

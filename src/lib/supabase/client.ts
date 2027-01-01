@@ -3,7 +3,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-interface StationRow {
+interface StationRow extends Record<string, unknown> {
   id: string;
   name: string;
   lat: number;
@@ -13,7 +13,7 @@ interface StationRow {
   updated_at: string;
 }
 
-interface SavedRouteRow {
+interface SavedRouteRow extends Record<string, unknown> {
   id: number;
   name: string;
   origin_lat: number;
@@ -23,8 +23,8 @@ interface SavedRouteRow {
   created_at: string;
 }
 
-interface BikeLinkDatabase {
-  bike_link: {
+interface SupabaseDatabase {
+  public: {
     Tables: {
       stations: {
         Row: StationRow;
@@ -49,9 +49,9 @@ interface BikeLinkDatabase {
   };
 }
 
-type BikeLinkClient = SupabaseClient<BikeLinkDatabase, "bike_link">;
+type SupabaseDatabaseClient = SupabaseClient<SupabaseDatabase, "public">;
 
-let supabaseClient: BikeLinkClient | null | undefined;
+let supabaseClient: SupabaseDatabaseClient | null | undefined;
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -68,8 +68,8 @@ export function createSupabaseBrowserClient(): SupabaseClient | null {
   ) as SupabaseClient;
 }
 
-/** Return the configured bike_link Supabase client, or null when unset. */
-export function getSupabaseClient(): BikeLinkClient | null {
+/** Return the configured public-schema Supabase client, or null when unset. */
+export function getSupabaseClient(): SupabaseDatabaseClient | null {
   if (supabaseClient !== undefined) {
     return supabaseClient;
   }
@@ -78,9 +78,7 @@ export function getSupabaseClient(): BikeLinkClient | null {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   supabaseClient =
     url && publishableKey
-      ? (createBrowserClient(url, publishableKey, {
-          db: { schema: "bike_link" },
-        }) as BikeLinkClient)
+      ? (createBrowserClient(url, publishableKey) as SupabaseDatabaseClient)
       : null;
   return supabaseClient;
 }
