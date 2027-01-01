@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowDown,
   ArrowRight,
   Bike,
+  ChevronDown,
   Github,
   LocateFixed,
   MapPin,
@@ -23,6 +24,9 @@ import {
 import { createStationRepository } from "@/lib/repositories/StationRepository";
 import { RouteMatcher } from "@/lib/services/RouteMatcher";
 import type { Coordinates, MatchResult } from "@/lib/types/geo";
+import type { StationDataSource } from "@/lib/types/station-data";
+import type { UpdatesPayload, UpdateRelease } from "@/lib/types/updates";
+import packageMetadata from "../../package.json";
 
 const KakaoRouteMap = dynamic(() => import("@/components/KakaoRouteMap"), {
   ssr: false,
@@ -35,6 +39,7 @@ const KakaoRouteMap = dynamic(() => import("@/components/KakaoRouteMap"), {
 
 const PORTFOLIO_URL = "https://hamin-portfolio.vercel.app/";
 const GITHUB_URL = "https://github.com/";
+const APP_VERSION = `v${packageMetadata.version}`;
 
 const presets = [
   { name: "건국대 상허기념도서관", lat: 37.5414, lng: 127.0767 },
@@ -53,6 +58,23 @@ function formatDistance(distanceM: number): string {
   return distanceM < 1000
     ? `${Math.round(distanceM)}m`
     : `${(distanceM / 1000).toFixed(1)}km`;
+}
+
+function isUpdatesPayload(value: unknown): value is UpdatesPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const updates = (value as Record<string, unknown>).updates;
+  if (!Array.isArray(updates)) return false;
+
+  return updates.every((value): value is UpdateRelease => {
+    if (typeof value !== "object" || value === null) return false;
+    const release = value as Record<string, unknown>;
+    const notes = release.notes;
+    return (
+      typeof release.version === "string" &&
+      Array.isArray(notes) &&
+      notes.every((note: unknown) => typeof note === "string")
+    );
+  });
 }
 
 function StationCard({
@@ -119,33 +141,135 @@ function StationCard({
 
 export default function HomePage() {
   const [origin, setOrigin] = useState<Endpoint | null>(null);
-  const [destination, setDestination] = useState<Endpoint>({
-    label: presets[0].name,
-    coordinates: presets[0],
-  });
+  const [destination, setDestination] = useState<Endpoint | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
+  const [previewStation, setPreviewStation] = useState<Station | null>(null);
+  const [previewKind, setPreviewKind] = useState<"start" | "end" | null>(null);
+  const [stationSource, setStationSource] = useState<StationDataSource | null>(
+    null,
+  );
+  const [updates, setUpdates] = useState<UpdateRelease[]>([]);
+  const [updatesLoading, setUpdatesLoading] = useState(true);
+  const [updatesError, setUpdatesError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [manualDestination, setManualDestination] = useState(false);
-  const [manualLat, setManualLat] = useState(String(presets[0].lat));
-  const [manualLng, setManualLng] = useState(String(presets[0].lng));
+  const [manualLat, setManualLat] = useState("");
+  const [manualLng, setManualLng] = useState("");
   const [candidateKind, setCandidateKind] = useState<"start" | "end" | null>(
     null,
   );
   const repository = useMemo(() => createStationRepository(), []);
   const matcher = useMemo(() => new RouteMatcher(repository), [repository]);
 
+  useEffect(() => {
+    let active = true;
+
+    const loadUpdates = async () => {
+      try {
+        const response = await fetch("/api/updates", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`Updates API returned HTTP ${response.status}.`);
+        }
+        const payload: unknown = await response.json();
+        if (!isUpdatesPayload(payload)) {
+          throw new Error("Updates API returned an invalid response.");
+        }
+        if (active) setUpdates(payload.updates);
+      } catch (loadError) {
+        if (!active) return;
+        setUpdatesError(
+          loadError instanceof Error
+            ? loadError.message
+            : "README 업데이트를 불러오지 못했습니다.",
+        );
+      } finally {
+        if (active) setUpdatesLoading(false);
+      }
+    };
+
+    void loadUpdates();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!repository.load) return;
+
+    let active = true;
+    void repository.load().then((source) => {
+      if (active) setStationSource(source);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [repository]);
+
+  useEffect(() => {
+    if ((origin === null) === (destination === null)) {
+      return;
+    }
+
+    const endpoint = origin ?? destination;
+    if (!endpoint) return;
+    const kind = origin ? "start" : "end";
+    const filter =
+      kind === "start"
+        ? { availableForRental: true }
+        : { availableForReturn: true };
+    let active = true;
+
+    const loadNearestStation = async () => {
+      try {
+        let nearest = await repository.findTopK(
+          endpoint.coordinates,
+          1,
+          filter,
+        );
+        if (nearest.length === 0) {
+          nearest = await repository.findTopK(endpoint.coordinates, 1);
+        }
+        if (!active) return;
+        setPreviewStation(nearest[0] ?? null);
+        setPreviewKind(kind);
+        setStationSource(repository.getSource?.() ?? null);
+      } catch (matchingError) {
+        if (!active) return;
+        setPreviewStation(null);
+        setPreviewKind(null);
+        setError(
+          matchingError instanceof Error
+            ? matchingError.message
+            : "주변 대여소를 찾는 중 문제가 발생했습니다.",
+        );
+      }
+    };
+
+    void loadNearestStation();
+    return () => {
+      active = false;
+    };
+  }, [origin, destination, repository]);
+
   const runMatch = useCallback(
-    async (from: Endpoint, to: Endpoint) => {
+    async (from: Endpoint | null, to: Endpoint | null) => {
+      if (!from || !to) return;
       setBusy(true);
+      setResult(null);
+      setPreviewStation(null);
+      setPreviewKind(null);
       setError("");
       setStatus("");
       try {
         const match = await matcher.match(from.coordinates, to.coordinates);
         setResult(match);
+        setStationSource(repository.getSource?.() ?? null);
       } catch (matchingError) {
         setResult(null);
+        setStationSource(repository.getSource?.() ?? null);
         setError(
           matchingError instanceof Error
             ? matchingError.message
@@ -155,7 +279,7 @@ export default function HomePage() {
         setBusy(false);
       }
     },
-    [matcher],
+    [matcher, repository],
   );
 
   const getCurrentLocation = () => {
@@ -173,7 +297,11 @@ export default function HomePage() {
         };
         setOrigin(current);
         setStatus("현재 위치를 출발지로 설정했습니다.");
-        void runMatch(current, destination);
+        if (destination) {
+          void runMatch(current, destination);
+        } else {
+          setResult(null);
+        }
       },
       (positionError) => {
         setError(
@@ -189,7 +317,13 @@ export default function HomePage() {
   const selectOriginPreset = (preset: (typeof presets)[number]) => {
     const selected = { label: preset.name, coordinates: preset };
     setOrigin(selected);
-    void runMatch(selected, destination);
+    setError("");
+    setStatus("");
+    if (destination) {
+      void runMatch(selected, destination);
+    } else {
+      setResult(null);
+    }
   };
 
   const selectMapLocation = useCallback(
@@ -202,10 +336,18 @@ export default function HomePage() {
       setStatus("");
       if (kind === "origin") {
         setOrigin(selected);
-        void runMatch(selected, destination);
+        if (destination) {
+          void runMatch(selected, destination);
+        } else {
+          setResult(null);
+        }
       } else {
         setDestination(selected);
-        if (origin) void runMatch(origin, selected);
+        if (origin) {
+          void runMatch(origin, selected);
+        } else {
+          setResult(null);
+        }
       }
     },
     [destination, origin, runMatch],
@@ -223,6 +365,7 @@ export default function HomePage() {
         );
       } else {
         setDestination((current) =>
+          current &&
           current.coordinates.lat === coordinates.lat &&
           current.coordinates.lng === coordinates.lng
             ? { ...current, label }
@@ -234,15 +377,24 @@ export default function HomePage() {
   );
 
   const selectDestinationPreset = (preset: (typeof presets)[number]) => {
-    setDestination({ label: preset.name, coordinates: preset });
+    const selected = { label: preset.name, coordinates: preset };
+    setDestination(selected);
     setManualLat(String(preset.lat));
     setManualLng(String(preset.lng));
+    setError("");
+    setStatus("");
     if (origin) {
-      void runMatch(origin, { label: preset.name, coordinates: preset });
+      void runMatch(origin, selected);
+    } else {
+      setResult(null);
     }
   };
 
   const applyManualDestination = () => {
+    if (!manualLat.trim() || !manualLng.trim()) {
+      setError("위도와 경도를 모두 입력해 주세요.");
+      return;
+    }
     const lat = Number(manualLat);
     const lng = Number(manualLng);
     if (
@@ -261,8 +413,12 @@ export default function HomePage() {
       coordinates: { lat, lng },
     };
     setDestination(custom);
+    setError("");
+    setStatus("");
     if (origin) {
       void runMatch(origin, custom);
+    } else {
+      setResult(null);
     }
   };
 
@@ -271,7 +427,7 @@ export default function HomePage() {
   };
 
   const chooseCandidate = (station: Station) => {
-    if (!result || !candidateKind) return;
+    if (!result || !candidateKind || !origin || !destination) return;
     setResult({
       ...result,
       ...(candidateKind === "start"
@@ -279,8 +435,8 @@ export default function HomePage() {
         : { endStation: station }),
       totalWalkDistanceM:
         (candidateKind === "start"
-          ? station.distanceTo(origin!.coordinates)
-          : result.startStation.distanceTo(origin!.coordinates)) +
+          ? station.distanceTo(origin.coordinates)
+          : result.startStation.distanceTo(origin.coordinates)) +
         (candidateKind === "end"
           ? station.distanceTo(destination.coordinates)
           : result.endStation.distanceTo(destination.coordinates)),
@@ -305,6 +461,8 @@ export default function HomePage() {
     candidateKind === "start"
       ? result?.startCandidates
       : result?.endCandidates;
+  const candidateCoordinate =
+    candidateKind === "start" ? origin?.coordinates : destination?.coordinates;
   const hasMapAction = Boolean(result);
 
   return (
@@ -316,6 +474,9 @@ export default function HomePage() {
           </span>
           <span className="text-xs font-extrabold tracking-tight sm:text-sm">
             seoul-bike-router
+          </span>
+          <span className="rounded-full bg-brand-50 px-2 py-1 text-[10px] font-bold text-brand-700">
+            {APP_VERSION}
           </span>
         </div>
         <h1 className="mt-5 text-2xl font-extrabold leading-tight tracking-tight text-slate-950">
@@ -359,7 +520,7 @@ export default function HomePage() {
               >
                 {preset.name}
               </button>
-            ))}
+              ))}
           </div>
 
           <div className="my-4 ml-[15px] h-6 border-l border-dashed border-slate-300" />
@@ -383,7 +544,7 @@ export default function HomePage() {
               {!manualDestination ? (
                 <>
                   <p className="mt-1 text-sm font-medium text-slate-700">
-                    {destination.label}
+                    {destination?.label ?? "장소를 선택하거나 지도에서 찍어주세요"}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {presets.map((preset) => (
@@ -392,7 +553,7 @@ export default function HomePage() {
                         type="button"
                         onClick={() => selectDestinationPreset(preset)}
                         className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
-                          destination.label === preset.name
+                          destination?.label === preset.name
                             ? "border-brand-500 bg-brand-50 text-brand-700"
                             : "border-slate-200 text-slate-600 hover:border-brand-500"
                         }`}
@@ -444,11 +605,17 @@ export default function HomePage() {
         >
           <KakaoRouteMap
             origin={origin?.coordinates ?? null}
-            destination={destination.coordinates}
+            destination={destination?.coordinates ?? null}
             originLabel={origin?.label ?? null}
-            destinationLabel={destination.label}
-            startStation={result?.startStation ?? null}
-            endStation={result?.endStation ?? null}
+            destinationLabel={destination?.label ?? null}
+            startStation={
+              result?.startStation ??
+              (previewKind === "start" ? previewStation : null)
+            }
+            endStation={
+              result?.endStation ??
+              (previewKind === "end" ? previewStation : null)
+            }
             onLocationSelect={selectMapLocation}
             onLocationLabel={updateMapLocationLabel}
           />
@@ -484,11 +651,20 @@ export default function HomePage() {
         )}
 
         <div className="flex items-center justify-between px-1">
-          <h2 className="font-bold text-slate-900">추천 대여소</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-bold text-slate-900">추천 대여소</h2>
+            {stationSource && (
+              <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-500">
+                {stationSource === "live" ? "실시간" : "샘플 데이터"}
+              </span>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => origin && void runMatch(origin, destination)}
-            disabled={!origin || busy}
+            onClick={() =>
+              origin && destination && void runMatch(origin, destination)
+            }
+            disabled={!origin || !destination || busy}
             className="flex items-center gap-1 text-xs font-semibold text-slate-500 disabled:opacity-40"
           >
             <RotateCcw size={13} />
@@ -514,7 +690,7 @@ export default function HomePage() {
           </div>
         )}
 
-        {result && origin && (
+        {result && origin && destination && (
           <>
             <StationCard
               station={result.startStation}
@@ -563,6 +739,46 @@ export default function HomePage() {
           서울 열린데이터광장 공공데이터 기반 토이 프로젝트
         </p>
       </footer>
+
+      <details className="group mx-4 mb-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
+          <span className="flex items-center gap-2">
+            <span className="text-sm font-bold text-slate-900">업데이트</span>
+            <span className="text-[11px] font-semibold text-slate-400">
+              {APP_VERSION}
+            </span>
+          </span>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className="shrink-0 text-slate-500 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="space-y-3 border-t border-slate-100 px-4 py-3">
+          {updatesLoading ? (
+            <p role="status" className="text-xs text-slate-500">
+              업데이트를 불러오는 중…
+            </p>
+          ) : updatesError ? (
+            <p role="alert" className="text-xs text-red-600">
+              {updatesError}
+            </p>
+          ) : (
+            updates.map((release) => (
+              <article key={release.version}>
+                <h2 className="text-xs font-semibold text-brand-700">
+                  {release.version}
+                </h2>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                  {release.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </article>
+            ))
+          )}
+        </div>
+      </details>
 
       <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md border-t border-slate-200 bg-white/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 min-[400px]:gap-3">
@@ -617,7 +833,8 @@ export default function HomePage() {
               </button>
             </div>
             <div className="mt-4 space-y-2">
-              {candidates?.map((station) => (
+              {candidateCoordinate &&
+                candidates?.map((station) => (
                 <button
                   key={station.id}
                   type="button"
@@ -633,11 +850,7 @@ export default function HomePage() {
                   </span>
                   <span className="flex items-center gap-1 text-xs font-semibold text-brand-700">
                     {formatDistance(
-                      station.distanceTo(
-                        candidateKind === "start"
-                          ? origin?.coordinates ?? { lat: 0, lng: 0 }
-                          : destination.coordinates,
-                      ),
+                      station.distanceTo(candidateCoordinate),
                     )}
                     <ArrowRight size={14} />
                   </span>

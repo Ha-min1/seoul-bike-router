@@ -9,9 +9,9 @@ type SdkState = "loading" | "ready" | "missing" | "error";
 
 interface KakaoRouteMapProps {
   origin: Coordinates | null;
-  destination: Coordinates;
+  destination: Coordinates | null;
   originLabel: string | null;
-  destinationLabel: string;
+  destinationLabel: string | null;
   startStation: Station | null;
   endStation: Station | null;
   onLocationSelect: (kind: EndpointKind, coordinates: Coordinates) => void;
@@ -72,8 +72,10 @@ export default function KakaoRouteMap({
     appKey ? "loading" : "missing",
   );
   const [selectionMode, setSelectionMode] = useState<EndpointKind>("origin");
-  const selectionModeRef = useRef<EndpointKind>("origin");
-  const initialCenterRef = useRef(origin ?? destination);
+  const pickModeRef = useRef<EndpointKind>("origin");
+  const initialCenterRef = useRef(
+    origin ?? destination ?? { lat: 37.5665, lng: 126.978 },
+  );
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const geocoderRef = useRef<KakaoGeocoder | null>(null);
@@ -191,7 +193,11 @@ export default function KakaoRouteMap({
         lat: event.latLng.getLat(),
         lng: event.latLng.getLng(),
       };
-      const currentMode = selectionModeRef.current;
+      const currentMode = pickModeRef.current;
+      if (currentMode === "origin") {
+        pickModeRef.current = "destination";
+        setSelectionMode("destination");
+      }
       selectCallbackRef.current(currentMode, coordinates);
       reverseGeocode(currentMode, coordinates);
     };
@@ -228,15 +234,17 @@ export default function KakaoRouteMap({
         ),
       );
     }
-    overlays.push(
-      createOverlay(
-        kakao,
-        map,
-        "destination",
-        destination,
-        destinationLabel,
-      ),
-    );
+    if (destination) {
+      overlays.push(
+        createOverlay(
+          kakao,
+          map,
+          "destination",
+          destination,
+          destinationLabel ?? "도착지",
+        ),
+      );
+    }
 
     if (startStation) {
       const point = {
@@ -276,7 +284,9 @@ export default function KakaoRouteMap({
           toLatLng(point),
         ]);
       }
-      paths.push([toLatLng(point), toLatLng(destination)]);
+      if (destination) {
+        paths.push([toLatLng(point), toLatLng(destination)]);
+      }
     }
 
     if (origin && startStation) {
@@ -301,19 +311,22 @@ export default function KakaoRouteMap({
 
     overlaysRef.current = overlays;
 
-    if (origin && startStation && endStation) {
+    const boundsPoints: Coordinates[] = [];
+    if (origin) boundsPoints.push(origin);
+    if (destination) boundsPoints.push(destination);
+    if (startStation) {
+      boundsPoints.push({ lat: startStation.lat, lng: startStation.lng });
+    }
+    if (endStation) {
+      boundsPoints.push({ lat: endStation.lat, lng: endStation.lng });
+    }
+
+    if (boundsPoints.length > 1) {
       const bounds = new kakao.maps.LatLngBounds();
-      [origin, destination, startStation, endStation].forEach((point) => {
-        bounds.extend(toLatLng({ lat: point.lat, lng: point.lng }));
-      });
+      boundsPoints.forEach((point) => bounds.extend(toLatLng(point)));
       map.setBounds(bounds);
-    } else if (origin && destination) {
-      const bounds = new kakao.maps.LatLngBounds();
-      bounds.extend(toLatLng(origin));
-      bounds.extend(toLatLng(destination));
-      map.setBounds(bounds);
-    } else {
-      const center = origin ?? destination;
+    } else if (boundsPoints.length === 1) {
+      const center = boundsPoints[0];
       map.setCenter(toLatLng(center));
     }
   }, [
@@ -334,7 +347,7 @@ export default function KakaoRouteMap({
         : "카카오 지도를 불러오는 중입니다…";
 
   const changeSelectionMode = (kind: EndpointKind) => {
-    selectionModeRef.current = kind;
+    pickModeRef.current = kind;
     setSelectionMode(kind);
   };
 
