@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ST-001",
+    "name": "건국대학교 후문",
+    "lat": 37.5431,
+    "lng": 127.0757,
+    "rackTotal": 20,
+    "availableBikes": 8
+  },
+  {
+    "id": "ST-002",
+    "name": "건국대학교 상허기념도서관",
+    "lat": 37.5414,
+    "lng": 127.0767,
+    "rackTotal": 15,
+    "availableBikes": 4
+  },
+  {
+    "id": "ST-003",
+    "name": "어린이대공원역 3번 출구",
+    "lat": 37.5479,
+    "lng": 127.0745,
+    "rackTotal": 15,
+    "availableBikes": 0
+  },
+  {
+    "id": "ST-004",
+    "name": "어린이대공원 정문",
+    "lat": 37.5506,
+    "lng": 127.078,
+    "rackTotal": 20,
+    "availableBikes": 12
+  },
+  {
+    "id": "ST-005",
+    "name": "광진광장",
+    "lat": 37.5472,
+    "lng": 127.0734,
+    "rackTotal": 10,
+    "availableBikes": 7
+  },
+  {
+    "id": "ST-006",
+    "name": "자양사거리",
+    "lat": 37.5351,
+    "lng": 127.0826,
+    "rackTotal": 12,
+    "availableBikes": 9
+  },
+  {
+    "id": "ST-007",
+    "name": "성수역 2번 출구",
+    "lat": 37.5446,
+    "lng": 127.0559,
+    "rackTotal": 20,
+    "availableBikes": 5
+  },
+  {
+    "id": "ST-008",
+    "name": "뚝섬한강공원 나들목",
+    "lat": 37.5294,
+    "lng": 127.0668,
+    "rackTotal": 18,
+    "availableBikes": 0
+  }
+]
